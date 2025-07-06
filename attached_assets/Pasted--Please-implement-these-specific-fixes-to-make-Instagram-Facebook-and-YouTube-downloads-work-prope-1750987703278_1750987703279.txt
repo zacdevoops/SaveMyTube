@@ -1,0 +1,50 @@
+"Please implement these specific fixes to make Instagram, Facebook, and YouTube downloads work properly on Replit:
+
+1. INSTAGRAM DOWNLOAD FIX:
+- Add Instagram-specific headers and user agents to bypass detection
+- Implement cookie rotation system for Instagram authentication
+- Add Instagram story and reel specific extraction methods
+- Use these Instagram-specific yt-dlp options:
+  --add-header "User-Agent:Instagram 219.0.0.12.117 Android"
+  --add-header "X-Instagram-AJAX:1"
+  --cookies-from-browser chrome
+  --extractor-args "instagram:api_version=v1"
+
+2. FACEBOOK VIDEO FIX:
+- Add Facebook-specific extraction with mobile user agents
+- Implement Facebook cookie handling for private videos
+- Add these Facebook yt-dlp options:
+  --add-header "User-Agent:Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X)"
+  --cookies-from-browser firefox
+  --extractor-args "facebook:tab=timeline"
+
+3. YOUTUBE ENHANCED FIX:
+- Add YouTube-specific anti-detection measures
+- Implement IP rotation simulation with different user agents
+- Add these YouTube options:
+  --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+  --add-header "Accept-Language:en-US,en;q=0.9"
+  --extractor-args "youtube:player_client=android,web"
+  --format "best[height<=720]/best"
+
+4. PLATFORM DETECTION & ROUTING:
+- Create separate download functions for each platform
+- Add automatic platform detection from URL patterns
+- Implement fallback methods if primary extraction fails
+
+5. COOKIE MANAGEMENT SYSTEM:
+- Add automatic cookie extraction from environment variables
+- Create cookie refresh mechanism for expired sessions
+- Implement secure cookie storage for Replit environment
+
+6. ERROR HANDLING & RETRIES:
+- Add specific error handling for each platform's common failures
+- Implement exponential backoff retry system
+- Add detailed logging for debugging platform-specific issues
+
+7. PROXY & BYPASS SYSTEM:
+- Add request rotation to avoid rate limiting
+- Implement different extraction strategies per platform
+- Add backup extraction methods using puppeteer for blocked requests
+
+Please implement these platform-specific optimizations and test with sample URLs from each platform."

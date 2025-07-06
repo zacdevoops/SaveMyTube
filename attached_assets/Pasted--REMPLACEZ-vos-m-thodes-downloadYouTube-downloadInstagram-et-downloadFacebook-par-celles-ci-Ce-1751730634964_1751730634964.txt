@@ -1,0 +1,190 @@
+// REMPLACEZ vos méthodes downloadYouTube, downloadInstagram et downloadFacebook par celles-ci
+// Cette solution utilise UNIQUEMENT Cobalt API qui fonctionne depuis Replit
+
+static async downloadWithCobaltOnly(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+  console.log('🚀 Cobalt API Download');
+  
+  const https = require('https');
+  const fs = require('fs');
+  
+  try {
+    // Préparer la requête
+    const postData = JSON.stringify({
+      url: url,
+      vQuality: quality === 'high' ? '1080' : quality === 'low' ? '480' : '720',
+      aFormat: 'mp3',
+      isAudioOnly: type === 'audio',
+      filenamePattern: 'pretty'
+    });
+    
+    return new Promise((resolve) => {
+      console.log('📡 Contacting Cobalt API...');
+      
+      const req = https.request({
+        hostname: 'api.cobalt.tools',
+        port: 443,
+        path: '/api/json',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(postData),
+          'Accept': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        }
+      }, (res: any) => {
+        let responseData = '';
+        
+        res.on('data', (chunk: any) => {
+          responseData += chunk;
+        });
+        
+        res.on('end', () => {
+          try {
+            const result = JSON.parse(responseData);
+            console.log('📦 Cobalt response status:', result.status);
+            
+            if (result.status === 'stream' && result.url) {
+              console.log('✅ Got download URL, downloading file...');
+              
+              // Créer le dossier downloads s'il n'existe pas
+              const dir = require('path').dirname(outputPath);
+              if (!fs.existsSync(dir)) {
+                fs.mkdirSync(dir, { recursive: true });
+              }
+              
+              // Télécharger le fichier
+              const file = fs.createWriteStream(outputPath);
+              let downloadedBytes = 0;
+              
+              https.get(result.url, {
+                headers: {
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                }
+              }, (downloadResponse: any) => {
+                const totalSize = parseInt(downloadResponse.headers['content-length'] || '0', 10);
+                
+                downloadResponse.on('data', (chunk: any) => {
+                  downloadedBytes += chunk.length;
+                  if (totalSize > 0) {
+                    const percent = ((downloadedBytes / totalSize) * 100).toFixed(1);
+                    process.stdout.write(`\rDownloading: ${percent}% (${(downloadedBytes / 1024 / 1024).toFixed(2)} MB)`);
+                  }
+                });
+                
+                downloadResponse.pipe(file);
+                
+                file.on('finish', () => {
+                  file.close();
+                  console.log('\n✅ Download complete!');
+                  
+                  // Vérifier le fichier
+                  if (fs.existsSync(outputPath)) {
+                    const stats = fs.statSync(outputPath);
+                    if (stats.size > 0) {
+                      resolve({
+                        success: true,
+                        filepath: outputPath,
+                        platform: this.detectPlatform(url),
+                        fileSize: stats.size
+                      });
+                    } else {
+                      fs.unlinkSync(outputPath);
+                      resolve({
+                        success: false,
+                        error: 'Le fichier téléchargé est vide',
+                        platform: this.detectPlatform(url)
+                      });
+                    }
+                  } else {
+                    resolve({
+                      success: false,
+                      error: 'Le fichier n\'a pas été créé',
+                      platform: this.detectPlatform(url)
+                    });
+                  }
+                });
+                
+                file.on('error', (err: any) => {
+                  console.error('❌ File write error:', err);
+                  fs.unlink(outputPath, () => {});
+                  resolve({
+                    success: false,
+                    error: 'Erreur lors de l\'écriture du fichier',
+                    platform: this.detectPlatform(url)
+                  });
+                });
+              }).on('error', (err: any) => {
+                console.error('❌ Download error:', err);
+                resolve({
+                  success: false,
+                  error: 'Erreur lors du téléchargement',
+                  platform: this.detectPlatform(url)
+                });
+              });
+              
+            } else if (result.status === 'error') {
+              console.log('❌ Cobalt API error:', result.text);
+              resolve({
+                success: false,
+                error: result.text || 'Cobalt ne peut pas télécharger cette vidéo',
+                platform: this.detectPlatform(url)
+              });
+            } else {
+              console.log('❌ Unexpected Cobalt response:', result);
+              resolve({
+                success: false,
+                error: 'Réponse inattendue de Cobalt',
+                platform: this.detectPlatform(url)
+              });
+            }
+          } catch (e) {
+            console.error('❌ JSON parse error:', e);
+            console.log('Raw response:', responseData);
+            resolve({
+              success: false,
+              error: 'Erreur de communication avec Cobalt',
+              platform: this.detectPlatform(url)
+            });
+          }
+        });
+      });
+      
+      req.on('error', (error: any) => {
+        console.error('❌ HTTPS request error:', error);
+        resolve({
+          success: false,
+          error: 'Impossible de contacter Cobalt API',
+          platform: this.detectPlatform(url)
+        });
+      });
+      
+      req.write(postData);
+      req.end();
+    });
+    
+  } catch (error) {
+    console.error('❌ Unexpected error:', error);
+    return {
+      success: false,
+      error: 'Erreur inattendue',
+      platform: this.detectPlatform(url)
+    };
+  }
+}
+
+// Maintenant, remplacez vos méthodes principales pour utiliser Cobalt uniquement
+
+static async downloadYouTube(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+  console.log('🎬 YouTube Download via Cobalt');
+  return this.downloadWithCobaltOnly(url, type, quality, outputPath);
+}
+
+static async downloadInstagram(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+  console.log('📷 Instagram Download via Cobalt');
+  return this.downloadWithCobaltOnly(url, type, quality, outputPath);
+}
+
+static async downloadFacebook(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+  console.log('👥 Facebook Download via Cobalt');
+  return this.downloadWithCobaltOnly(url, type, quality, outputPath);
+}

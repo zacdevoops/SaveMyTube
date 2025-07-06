@@ -1,0 +1,65 @@
+static async downloadInstagram(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+    console.log('📷 Instagram FAST Download');
+    
+    const ytDlpPath = this.detectYtDlpPath();
+    
+    const instagramOptions = [
+        '--no-warnings',
+        '--socket-timeout', '10', // Réduit à 10 secondes
+        '--retries', '1',
+        '--user-agent', 'Instagram 219.0.0.12.117 Android',
+        '--format', type === 'video' ? 'best[height<=720][filesize<30M]' : 'bestaudio[filesize<30M]',
+        '--max-filesize', '30M',
+        '-o', outputPath,
+        url
+    ];
+
+    // Timeout de 30 secondes pour Instagram
+    const downloadPromise = this.executeDownload(ytDlpPath, instagramOptions, 'instagram');
+    const timeoutPromise = new Promise<PlatformDownloadResult>((_, reject) => 
+        setTimeout(() => reject(new Error('Instagram timeout')), 30000)
+    );
+    
+    try {
+        return await Promise.race([downloadPromise, timeoutPromise]);
+    } catch (error) {
+        return {
+            success: false,
+            error: 'Instagram téléchargement échoué. Vérifiez que le contenu est public.',
+            platform: 'instagram'
+        };
+    }
+}
+
+static async downloadFacebook(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+    console.log('👥 Facebook FAST Download');
+    
+    const ytDlpPath = this.detectYtDlpPath();
+    
+    const facebookOptions = [
+        '--no-warnings',
+        '--socket-timeout', '10',
+        '--retries', '1', 
+        '--user-agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15',
+        '--format', type === 'video' ? 'best[height<=720][filesize<30M]' : 'bestaudio[filesize<30M]',
+        '--max-filesize', '30M',
+        '-o', outputPath,
+        url
+    ];
+
+    // Timeout de 30 secondes pour Facebook
+    const downloadPromise = this.executeDownload(ytDlpPath, facebookOptions, 'facebook');
+    const timeoutPromise = new Promise<PlatformDownloadResult>((_, reject) => 
+        setTimeout(() => reject(new Error('Facebook timeout')), 30000)
+    );
+    
+    try {
+        return await Promise.race([downloadPromise, timeoutPromise]);
+    } catch (error) {
+        return {
+            success: false,
+            error: 'Facebook téléchargement échoué. Vérifiez que la vidéo est publique.',
+            platform: 'facebook'
+        };
+    }
+}

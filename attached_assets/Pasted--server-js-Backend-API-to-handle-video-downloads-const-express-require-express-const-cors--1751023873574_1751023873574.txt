@@ -1,0 +1,108 @@
+// server.js - Backend API to handle video downloads
+const express = require('express');
+const cors = require('cors');
+const ytdl = require('ytdl-core');
+const { TikTokScraper } = require('tiktok-scraper');
+
+const app = express();
+
+// Enable CORS for all routes
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
+
+app.use(express.json());
+
+// YouTube download endpoint
+app.post('/api/download/youtube', async (req, res) => {
+  try {
+    const { url } = req.body;
+    
+    if (!ytdl.validateURL(url)) {
+      return res.status(400).json({ error: 'Invalid YouTube URL' });
+    }
+
+    const info = await ytdl.getInfo(url);
+    const format = ytdl.chooseFormat(info.formats, { 
+      quality: 'highest',
+      filter: 'videoandaudio' 
+    });
+
+    res.json({
+      success: true,
+      title: info.videoDetails.title,
+      downloadUrl: format.url,
+      duration: info.videoDetails.lengthSeconds,
+      thumbnail: info.videoDetails.thumbnails[0]?.url
+    });
+
+  } catch (error) {
+    console.error('YouTube download error:', error);
+    res.status(500).json({ 
+      error: 'YouTube temporarily blocks downloads. Try again later.' 
+    });
+  }
+});
+
+// TikTok download endpoint
+app.post('/api/download/tiktok', async (req, res) => {
+  try {
+    const { url } = req.body;
+    
+    // Extract TikTok video ID from URL
+    const videoId = url.match(/\/video\/(\d+)/)?.[1];
+    if (!videoId) {
+      return res.status(400).json({ error: 'Invalid TikTok URL' });
+    }
+
+    const videoData = await TikTokScraper.getVideoMeta(url);
+    
+    res.json({
+      success: true,
+      title: videoData.collector[0].text,
+      downloadUrl: videoData.collector[0].videoUrl,
+      thumbnail: videoData.collector[0].covers.default
+    });
+
+  } catch (error) {
+    console.error('TikTok download error:', error);
+    res.status(500).json({ 
+      error: 'Failed to fetch TikTok video' 
+    });
+  }
+});
+
+// Instagram download endpoint
+app.post('/api/download/instagram', async (req, res) => {
+  try {
+    const { url } = req.body;
+    
+    // Instagram requires more complex handling
+    // You might need to use Puppeteer or Instagram API
+    
+    res.json({
+      success: false,
+      error: 'Instagram downloads require authentication'
+    });
+
+  } catch (error) {
+    console.error('Instagram download error:', error);
+    res.status(500).json({ 
+      error: 'Failed to fetch Instagram video' 
+    });
+  }
+});
+
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'OK', message: 'Video downloader API is running' });
+});
+
+const PORT = process.env.PORT || 3001;
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
+
+module.exports = app;

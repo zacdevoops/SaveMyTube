@@ -1,0 +1,98 @@
+static async getMetadata(url: string, platform: string): Promise<PlatformMetadata | null> {
+    console.log(`📊 Quick metadata for ${platform}`);
+    
+    // YOUTUBE: Utilise directement les thumbnails YouTube sans API
+    if (platform === 'youtube') {
+        const videoId = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/)?.[1];
+        
+        if (videoId) {
+            try {
+                // Essaie d'abord l'API oEmbed (super rapide)
+                const oembedResponse = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`, {
+                    signal: AbortSignal.timeout(3000) // 3 secondes max
+                });
+                
+                if (oembedResponse.ok) {
+                    const data = await oembedResponse.json();
+                    return {
+                        title: data.title || `YouTube Video ${videoId}`,
+                        uploader: data.author_name || "YouTube Creator",
+                        thumbnail: `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+                        duration: "Duration unavailable",
+                        durationSeconds: 0,
+                        platform: "youtube",
+                        viewCount: null,
+                        uploadDate: null
+                    };
+                }
+            } catch (oembedError) {
+                console.log('oEmbed failed, using fallback');
+            }
+            
+            // Fallback direct sans API
+            return {
+                title: `YouTube Video ${videoId}`,
+                uploader: "YouTube Creator",
+                thumbnail: `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+                duration: "Duration unavailable", 
+                durationSeconds: 0,
+                platform: "youtube",
+                viewCount: null,
+                uploadDate: null
+            };
+        }
+    }
+    
+    // AUTRES PLATEFORMES: Métadonnées rapides avec timeout court
+    const ytDlpPath = this.detectYtDlpPath();
+    
+    const quickOptions = [
+        '--dump-json',
+        '--no-download', 
+        '--no-warnings',
+        '--ignore-errors',
+        '--socket-timeout', '5', // 5 secondes max
+        '--retries', '0', // Pas de retry
+        '--user-agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15'
+    ];
+
+    try {
+        const result = await this.executeCommand(ytDlpPath, quickOptions.concat([url]));
+        const lines = result.trim().split('\n');
+        
+        for (let i = lines.length - 1; i >= 0; i--) {
+            try {
+                const data = JSON.parse(lines[i]);
+                
+                if (data && (data.title || data.webpage_url_basename)) {
+                    return {
+                        title: data.title || `${platform} Content`,
+                        uploader: data.uploader || `${platform} User`,
+                        thumbnail: this.extractBestThumbnail(data, platform),
+                        duration: this.formatDuration(data.duration),
+                        durationSeconds: data.duration || 0,
+                        platform: platform,
+                        viewCount: data.view_count || null,
+                        uploadDate: data.upload_date || null
+                    };
+                }
+            } catch (parseError) {
+                continue;
+            }
+        }
+    } catch (error) {
+        console.log(`❌ Quick metadata failed for ${platform}`);
+    }
+
+    // Fallback rapide si tout échoue
+    return {
+        title: `${platform?.charAt(0).toUpperCase() + platform?.slice(1) || 'Video'} Content`,
+        uploader: `${platform?.charAt(0).toUpperCase() + platform?.slice(1) || 'Unknown'} Creator`,
+        thumbnail: null,
+        duration: "Duration unavailable",
+        durationSeconds: 0,
+        platform: platform || "unknown",
+        viewCount: null,
+        uploadDate: null
+    };
+}

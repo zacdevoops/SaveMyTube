@@ -1,0 +1,4 @@
+[2025-06-30T03:10:21.112Z] [DOWNLOAD] Download started - instagram: https://www.instagram.com/reel/DLYnzF7sdyx/ | Context: {"type":"video","quality":"720p"}
+[2025-06-30T03:10:26.950Z] [DOWNLOAD] Download failed - instagram: https://www.instagram.com/reel/DLYnzF7sdyx/ | Context: {"error":"Limite de débit instagram atteinte. Attendez quelques minutes.","duration":5838,"type":"video","quality":"720p"}
+[2025-06-30T03:10:37.643Z] [DOWNLOAD] Download started - instagram: https://www.instagram.com/reel/DLYnzF7sdyx/ | Context: {"type":"video","quality":"720p"}
+[2025-06-30T03:10:42.827Z] [DOWNLOAD] Download failed - instagram: https://www.instagram.com/reel/DLYnzF7sdyx/ | Context: {"error":"Limite de débit instagram atteinte. Attendez quelques minutes.","duration":5184,"type":"video","quality":"720p"}

@@ -1,0 +1,92 @@
+static async downloadYouTube(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+    console.log('🎬 YouTube Download - FAST Strategy');
+    
+    const ytDlpPath = this.detectYtDlpPath();
+    
+    // UNE SEULE stratégie optimisée au lieu de 4
+    const fastStrategy = [
+        '--no-warnings',
+        '--ignore-errors',
+        '--socket-timeout', '15', // 15 secondes max par tentative
+        '--retries', '1', // 1 seul retry
+        '--user-agent', 'Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1',
+        '--extractor-args', 'youtube:player_client=tv_embedded',
+        '--format', type === 'video' ? 'worst[height<=360][filesize<50M]' : 'worstaudio[filesize<50M]',
+        '--no-check-certificate',
+        '--geo-bypass',
+        '--max-filesize', '50M', // Limite de taille pour Replit
+        '-o', outputPath,
+        url
+    ];
+
+    console.log('📥 Trying FAST strategy (TV embedded)');
+    
+    try {
+        // TIMEOUT GLOBAL : 45 secondes maximum
+        const downloadPromise = this.executeDownload(ytDlpPath, fastStrategy, 'youtube');
+        const timeoutPromise = new Promise<PlatformDownloadResult>((_, reject) => 
+            setTimeout(() => reject(new Error('Download timeout after 45 seconds')), 45000)
+        );
+        
+        const result = await Promise.race([downloadPromise, timeoutPromise]);
+        
+        if (result.success) {
+            console.log('✅ FAST strategy succeeded!');
+            return result;
+        }
+    } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+        console.log(`❌ FAST strategy failed: ${errorMsg}`);
+        
+        // Si c'est un timeout, on arrête tout de suite
+        if (errorMsg.includes('timeout')) {
+            return {
+                success: false,
+                error: 'Téléchargement trop lent. Réessayez dans quelques minutes.',
+                platform: 'youtube'
+            };
+        }
+        
+        // Si c'est "Sign in", essaie UNE alternative rapide
+        if (errorMsg.includes('Sign in') || errorMsg.includes('bot')) {
+            console.log('🔄 Trying fallback strategy');
+            
+            const fallbackStrategy = [
+                '--no-warnings',
+                '--ignore-errors', 
+                '--socket-timeout', '10',
+                '--retries', '0', // Pas de retry pour le fallback
+                '--user-agent', 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36',
+                '--extractor-args', 'youtube:player_client=mweb',
+                '--format', type === 'video' ? 'worst[height<=240]' : 'worstaudio',
+                '--geo-bypass',
+                '--max-filesize', '30M',
+                '-o', outputPath,
+                url
+            ];
+            
+            try {
+                const fallbackPromise = this.executeDownload(ytDlpPath, fallbackStrategy, 'youtube');
+                const fallbackTimeout = new Promise<PlatformDownloadResult>((_, reject) => 
+                    setTimeout(() => reject(new Error('Fallback timeout')), 30000)
+                );
+                
+                const fallbackResult = await Promise.race([fallbackPromise, fallbackTimeout]);
+                
+                if (fallbackResult.success) {
+                    console.log('✅ Fallback strategy succeeded!');
+                    return fallbackResult;
+                }
+            } catch (fallbackError) {
+                console.log('❌ Fallback also failed');
+            }
+        }
+    }
+
+    // Échec complet
+    return {
+        success: false,
+        error: 'YouTube bloque les téléchargements depuis cette IP. Utilisez TikTok qui fonctionne parfaitement !',
+        platform: 'youtube'
+    };
+}

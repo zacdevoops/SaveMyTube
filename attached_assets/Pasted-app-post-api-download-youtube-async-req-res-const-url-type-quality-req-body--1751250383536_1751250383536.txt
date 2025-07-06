@@ -1,0 +1,51 @@
+app.post("/api/download/youtube", async (req, res) => {
+    const { url, type, quality } = req.body;
+    console.log('🎬 YouTube-specific endpoint called');
+    
+    if (!url || !type || !quality) {
+        return res.status(400).json({ error: "URL, type, and quality are required" });
+    }
+    
+    try {
+        const filename = `YouTube_${Date.now()}`;
+        const extension = type === 'video' ? 'mp4' : 'mp3';
+        const filepath = path.join(process.cwd(), 'downloads', 'youtube', `${filename}.${extension}`);
+        
+        // Ensure directory exists
+        const dir = path.dirname(filepath);
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+        
+        const result = await PlatformDownloaders.downloadYouTube(url, type, quality, filepath);
+        
+        if (result.success && result.filepath && fs.existsSync(result.filepath)) {
+            const stats = fs.statSync(result.filepath);
+            res.setHeader('Content-Disposition', `attachment; filename="${filename}.${extension}"`);
+            res.setHeader('Content-Type', type === 'video' ? 'video/mp4' : 'audio/mpeg');
+            res.setHeader('Content-Length', stats.size.toString());
+            
+            const readStream = fs.createReadStream(result.filepath);
+            readStream.pipe(res);
+            
+            // Cleanup after sending
+            readStream.on('end', () => {
+                setTimeout(() => {
+                    try {
+                        if (fs.existsSync(result.filepath!)) {
+                            fs.unlinkSync(result.filepath!);
+                        }
+                    } catch (err) {
+                        console.log('Cleanup error:', err);
+                    }
+                }, 5000);
+            });
+        } else {
+            res.status(500).json({ error: result.error || "YouTube download failed" });
+        }
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        console.error('YouTube download error:', errorMessage);
+        res.status(500).json({ error: "YouTube download failed" });
+    }
+});

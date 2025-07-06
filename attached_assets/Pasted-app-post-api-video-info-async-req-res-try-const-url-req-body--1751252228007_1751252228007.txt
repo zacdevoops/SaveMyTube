@@ -1,0 +1,67 @@
+app.post("/api/video-info", async (req, res) => {
+    try {
+        const { url } = req.body;
+        
+        if (!url) {
+            return res.status(400).json({ error: "URL is required" });
+        }
+
+        console.log("Quick video info request:", url);
+        
+        const platform = PlatformDownloaders.detectPlatform(url);
+        
+        // TIMEOUT GLOBAL de 8 secondes pour éviter les attentes infinies
+        const metadataPromise = PlatformDownloaders.getMetadata(url, platform);
+        const timeoutPromise = new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('Metadata timeout')), 8000)
+        );
+        
+        try {
+            const metadata = await Promise.race([metadataPromise, timeoutPromise]) as PlatformMetadata;
+            
+            if (metadata) {
+                res.json(metadata);
+            } else {
+                throw new Error('No metadata found');
+            }
+        } catch (timeoutError) {
+            console.log('⚠️ Metadata timeout, using quick fallback');
+            
+            // Fallback ultra-rapide
+            let quickThumbnail = null;
+            
+            if (platform === 'youtube') {
+                const videoId = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/)?.[1];
+                if (videoId) {
+                    quickThumbnail = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
+                }
+            }
+            
+            res.json({
+                title: `${platform?.charAt(0).toUpperCase() + platform?.slice(1) || 'Video'} Content`,
+                uploader: `${platform?.charAt(0).toUpperCase() + platform?.slice(1) || 'Unknown'} Creator`,
+                thumbnail: quickThumbnail,
+                duration: "Duration unavailable",
+                durationSeconds: 0,
+                platform: platform || "unknown",
+                viewCount: null,
+                uploadDate: null
+            });
+        }
+    } catch (error) {
+        console.error("Video info error:", error);
+        
+        // Toujours retourner quelque chose
+        const platform = PlatformDownloaders.detectPlatform(req.body.url || '');
+        res.json({
+            title: `${platform?.charAt(0).toUpperCase() + platform?.slice(1) || 'Video'} Content`,
+            uploader: `${platform?.charAt(0).toUpperCase() + platform?.slice(1) || 'Unknown'} Creator`,
+            thumbnail: null,
+            duration: "Duration unavailable",
+            durationSeconds: 0,
+            platform: platform || "unknown",
+            viewCount: null,
+            uploadDate: null
+        });
+    }
+});

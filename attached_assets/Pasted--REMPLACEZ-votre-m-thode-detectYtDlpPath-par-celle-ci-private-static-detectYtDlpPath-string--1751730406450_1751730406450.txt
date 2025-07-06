@@ -1,0 +1,124 @@
+// REMPLACEZ votre méthode detectYtDlpPath par celle-ci :
+
+private static detectYtDlpPath(): string {
+  // Replit environment detection
+  if (process.env.REPL_ID || process.env.REPLIT_ENVIRONMENT) {
+    // Utiliser le chemin où nous venons d'installer yt-dlp
+    const customPath = `/home/runner/${process.env.REPL_SLUG}/yt-dlp`;
+    if (require('fs').existsSync(customPath)) {
+      console.log('✅ Using custom yt-dlp at:', customPath);
+      return customPath;
+    }
+  }
+  
+  // Fallback au yt-dlp système
+  return "yt-dlp";
+}
+
+// ET voici une version SIMPLIFIÉE de downloadYouTube qui devrait fonctionner :
+
+static async downloadYouTube(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+  console.log('🎬 YouTube Download - Starting...');
+  
+  // ÉTAPE 1 : Essayer Cobalt d'abord (avec le code https natif)
+  try {
+    console.log('📡 Trying Cobalt API first...');
+    
+    const https = require('https');
+    const fs = require('fs');
+    
+    const postData = JSON.stringify({
+      url: url,
+      vQuality: quality === 'high' ? '1080' : quality === 'low' ? '360' : '720',
+      aFormat: 'mp3',
+      isAudioOnly: type === 'audio'
+    });
+    
+    const cobaltResult = await new Promise<PlatformDownloadResult>((resolve) => {
+      const req = https.request({
+        hostname: 'api.cobalt.tools',
+        path: '/api/json',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(postData)
+        }
+      }, (res: any) => {
+        let data = '';
+        res.on('data', (chunk: any) => data += chunk);
+        res.on('end', () => {
+          try {
+            const result = JSON.parse(data);
+            if (result.status === 'stream' && result.url) {
+              // Télécharger le fichier
+              const file = fs.createWriteStream(outputPath);
+              https.get(result.url, (response: any) => {
+                response.pipe(file);
+                file.on('finish', () => {
+                  file.close();
+                  const stats = fs.statSync(outputPath);
+                  resolve({
+                    success: true,
+                    filepath: outputPath,
+                    platform: 'youtube',
+                    fileSize: stats.size
+                  });
+                });
+              });
+            } else {
+              resolve({ success: false, error: 'Cobalt failed', platform: 'youtube' });
+            }
+          } catch (e) {
+            resolve({ success: false, error: 'Cobalt error', platform: 'youtube' });
+          }
+        });
+      });
+      
+      req.on('error', () => resolve({ success: false, error: 'Network error', platform: 'youtube' }));
+      req.write(postData);
+      req.end();
+    });
+    
+    if (cobaltResult.success) {
+      console.log('✅ Cobalt download succeeded!');
+      return cobaltResult;
+    }
+  } catch (error) {
+    console.log('❌ Cobalt failed, trying yt-dlp...');
+  }
+  
+  // ÉTAPE 2 : Si Cobalt échoue, utiliser yt-dlp
+  console.log('📥 Trying yt-dlp...');
+  
+  const ytDlpPath = this.detectYtDlpPath();
+  
+  // Options super simples pour commencer
+  const simpleOptions = [
+    '--format', 'best[height<=720]',
+    '--no-playlist',
+    '--no-warnings',
+    '-o', outputPath,
+    url
+  ];
+  
+  try {
+    console.log('🚀 Executing:', ytDlpPath);
+    const result = await this.executeDownload(ytDlpPath, simpleOptions, 'youtube');
+    
+    if (result.success) {
+      console.log('✅ yt-dlp download succeeded!');
+      return result;
+    } else {
+      console.log('❌ yt-dlp failed:', result.error);
+    }
+  } catch (error) {
+    console.log('❌ yt-dlp error:', error);
+  }
+  
+  // Si tout échoue
+  return {
+    success: false,
+    error: 'Impossible de télécharger. YouTube bloque peut-être les téléchargements.',
+    platform: 'youtube'
+  };
+}

@@ -1,0 +1,81 @@
+// api.ts - Frontend API calls to your backend
+const API_BASE = 'http://localhost:3001/api'; // Change to your backend URL
+
+export interface DownloadResponse {
+  success: boolean;
+  title?: string;
+  downloadUrl?: string;
+  duration?: number;
+  thumbnail?: string;
+  error?: string;
+}
+
+// Detect platform from URL
+export const detectPlatform = (url: string): string => {
+  if (url.includes('youtube.com') || url.includes('youtu.be')) return 'youtube';
+  if (url.includes('tiktok.com')) return 'tiktok';
+  if (url.includes('instagram.com')) return 'instagram';
+  return 'unknown';
+};
+
+// Download video function
+export const downloadVideo = async (url: string): Promise<DownloadResponse> => {
+  const platform = detectPlatform(url);
+  
+  if (platform === 'unknown') {
+    return { success: false, error: 'Unsupported platform' };
+  }
+
+  try {
+    const response = await fetch(`${API_BASE}/download/${platform}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ url }),
+    });
+
+    const data: DownloadResponse = await response.json();
+    return data;
+
+  } catch (error) {
+    console.error('API call error:', error);
+    return { 
+      success: false, 
+      error: 'Network error. Check your connection.' 
+    };
+  }
+};
+
+// Usage in your React component
+export const useVideoDownloader = () => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleDownload = async (url: string) => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const result = await downloadVideo(url);
+      
+      if (result.success && result.downloadUrl) {
+        // Trigger download
+        const link = document.createElement('a');
+        link.href = result.downloadUrl;
+        link.download = result.title || 'video';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        setError(result.error || 'Download failed');
+      }
+    } catch (err) {
+      setError('Download failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return { handleDownload, loading, error };
+};

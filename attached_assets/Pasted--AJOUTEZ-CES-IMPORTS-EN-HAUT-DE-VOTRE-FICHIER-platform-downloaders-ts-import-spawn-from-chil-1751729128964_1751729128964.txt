@@ -1,0 +1,134 @@
+// AJOUTEZ CES IMPORTS EN HAUT DE VOTRE FICHIER platform-downloaders.ts
+
+import { spawn } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import { Logger } from "./logger";
+
+// AJOUTEZ CES LIGNES POUR CORRIGER L'ERREUR FETCH
+import * as https from "https";
+import * as http from "http";
+
+// Fonction helper pour remplacer fetch
+function fetchUrl(url: string, options?: any): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const urlObj = new URL(url);
+    const client = urlObj.protocol === 'https:' ? https : http;
+    
+    const requestOptions = {
+      hostname: urlObj.hostname,
+      port: urlObj.port,
+      path: urlObj.pathname + urlObj.search,
+      method: options?.method || 'GET',
+      headers: options?.headers || {},
+    };
+
+    const req = client.request(requestOptions, (res) => {
+      let data = '';
+      
+      res.on('data', (chunk) => {
+        data += chunk;
+      });
+      
+      res.on('end', () => {
+        resolve({
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          status: res.statusCode,
+          json: () => Promise.resolve(JSON.parse(data)),
+          text: () => Promise.resolve(data),
+          arrayBuffer: () => Promise.resolve(Buffer.from(data))
+        });
+      });
+    });
+    
+    req.on('error', reject);
+    
+    if (options?.body) {
+      req.write(options.body);
+    }
+    
+    req.end();
+  });
+}
+
+// REMPLACEZ LA MÉTHODE downloadWithCobalt PAR CELLE-CI :
+static async downloadWithCobalt(url: string, type: 'video' | 'audio', quality: string, outputPath: string): Promise<PlatformDownloadResult> {
+  console.log('🚀 Using Cobalt API for download');
+  
+  try {
+    // Déterminer la qualité vidéo selon le paramètre
+    let videoQuality = '720';
+    if (quality === 'high') videoQuality = '1080';
+    else if (quality === 'low') videoQuality = '480';
+    
+    // Préparer les données pour l'API
+    const postData = JSON.stringify({
+      url: url,
+      vQuality: videoQuality,
+      aFormat: 'mp3',
+      isAudioOnly: type === 'audio',
+      disableMetadata: false,
+      filenamePattern: 'pretty'
+    });
+    
+    // Appel à l'API Cobalt avec notre fonction fetchUrl
+    const response = await fetchUrl('https://api.cobalt.tools/api/json', {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(postData)
+      },
+      body: postData
+    });
+
+    const data = await response.json();
+    
+    if (data.status === 'stream') {
+      console.log('✅ Cobalt API returned stream URL');
+      
+      // Télécharger le fichier depuis l'URL fournie
+      return new Promise((resolve, reject) => {
+        const file = fs.createWriteStream(outputPath);
+        const urlObj = new URL(data.url);
+        const client = urlObj.protocol === 'https:' ? https : http;
+        
+        client.get(data.url, (response) => {
+          response.pipe(file);
+          
+          file.on('finish', () => {
+            file.close();
+            const stats = fs.statSync(outputPath);
+            
+            console.log(`✅ File saved: ${outputPath} (${(stats.size / 1024 / 1024).toFixed(2)} MB)`);
+            
+            resolve({
+              success: true,
+              filepath: outputPath,
+              platform: this.detectPlatform(url),
+              fileSize: stats.size
+            });
+          });
+        }).on('error', (err) => {
+          fs.unlink(outputPath, () => {}); // Supprimer le fichier en cas d'erreur
+          reject(err);
+        });
+      });
+      
+    } else if (data.status === 'error') {
+      throw new Error(data.text || 'Cobalt API returned an error');
+    } else {
+      throw new Error('Unexpected response from Cobalt API');
+    }
+    
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.log('❌ Cobalt API failed:', errorMessage);
+    
+    return {
+      success: false,
+      error: errorMessage.includes('rate') ? 'Trop de requêtes. Réessayez dans quelques secondes.' : 'Service Cobalt temporairement indisponible',
+      platform: this.detectPlatform(url)
+    };
+  }
+}
